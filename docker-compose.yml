@@ -1,0 +1,66 @@
+﻿version: '3.9'
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: fundly-farmcredit-ffc-db
+    environment:
+      POSTGRES_USER: ffc_user
+      POSTGRES_PASSWORD: ffc_password
+      POSTGRES_DB: fundly_farmcredit_ffc
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ffc_user -d fundly_farmcredit_ffc"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: fundly-farmcredit-ffc-backend
+    environment:
+      DATABASE_URL: postgres://ffc_user:ffc_password@db:5432/fundly_farmcredit_ffc
+      REDIS_URL: redis://redis:6379
+      NODE_ID: backend-primary
+      CONSENSUS_STRATEGY: last_write_wins
+      RUST_LOG: info
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend/src:/app/src
+
+  redis:
+    image: redis:7-alpine
+    container_name: fundly-farmcredit-ffc-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  stellar-quickstart:
+    image: stellar/quickstart:latest
+    container_name: stellar-quickstart
+    environment:
+      NETWORK_PASSPHRASE: "Test SDF Network ; September 2015"
+    ports:
+      - "8000:8000"
+      - "11626:11626"
+    volumes:
+      - quickstart_data:/var/lib/stellar
+
+volumes:
+  postgres_data:
+  quickstart_data:
